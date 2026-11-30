@@ -66,9 +66,9 @@ static const pi_t PI_MOD[4] = {
 static const pi_t PI_GLOB[G_COUNT] = {
     {"BPM", "TEMPO", K_BPM}, {"SWNG", "SWING", K_SWNG}, {"LEN", "PATTERN LENGTH", K_LEN}, {"ACNT", "ACCENT", K_NUM},
     /* (TAPE, GLCH, SIZE and HISS: kept in the pattern, on no knob and unheard since 1.5) */
-    /* (the fork: GLUE's three on TAPE, GLCH and SIZE -- GLO > GLUE) */
-    {"POS", "GLUE POSITION", K_GPOS}, {"ADPC", "ADPCM CRUNCH", K_NUM}, {"MIX", "GLUE MIX", K_PCT}, {"GLUE", "BUS GLUE", K_NUM},
-    {"DCAY", "REVERB DECAY", K_DCAY}, {"DAMP", "REVERB DAMPING", K_DAMP}, {"HISS", "HISS AND DUST", K_NUM}, {"DRIV", "BUS DRIVE", K_NUM},
+    /* (the fork: GLUE's on TAPE, GLCH and SIZE, its amount while off on HISS -- FX > GLUE) */
+    {"POS", "GLUE POSITION", K_GPOS}, {"ADPC", "ADPCM CRUNCH", K_NUM}, {"MIX", "GLUE MIX", K_PCT}, {"AMT", "GLUE AMOUNT", K_NUM},
+    {"DCAY", "REVERB DECAY", K_DCAY}, {"DAMP", "REVERB DAMPING", K_DAMP}, {"AMT", "GLUE AMOUNT", K_NUM}, {"DRIV", "BUS DRIVE", K_NUM},
     PI_TRK("SPD", "SPEED", K_SPD),
     {"X", "MAP X", K_PCT}, {"Y", "MAP Y", K_PCT}, {"CHAOS", "CHAOS", K_PCT}, {"RES", "CYCLE", K_GRES},
     {"BD", "KICK DENSITY", K_PCT}, {"SD", "SNARE DENSITY", K_PCT}, {"HH", "HATS DENSITY", K_PCT},
@@ -81,7 +81,7 @@ static const pi_t PI_GLOB[G_COUNT] = {
 #endif
 };
 
-static const pi_t PI_SET[19] = {
+static const pi_t PI_SET[21] = {
     {"SCRN", "SCREEN", K_SCRN},
     {"PROJ", "PROJECT", K_PROJ},
     {"LOAD", "LOAD PROJECT", K_LOAD},
@@ -101,6 +101,8 @@ static const pi_t PI_SET[19] = {
     {"MOTN", "MOTION", K_MOTN},        /* GLO > SET on the FM-1, PLAY with projects */
     {"PAGE", "HELP PAGE", K_NUM},      /* GLO > HELP */
     {"REST", "REST FIRST", K_REST},    /* GLO > PLAY: the FM-1's CPU guard, the track that rests when one must */
+    {"CPU", "CPU MESSAGES", K_ONOFF},  /* the fork: GLO > PLAY, CPU FULL and the guard's on the screen */
+    {"GLUE", "GLUE ON", K_ONOFF},      /* the fork: FX > GLUE's switch */
 };
 
 typedef struct {
@@ -209,22 +211,22 @@ static int cond_place(int c) { for (int i = 0; i < C_COUNT; i++) if (COND_ORDER[
 static const char *const NOTE_N[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 
 static const pi_t PI_NONE = {"-", "-", K_NUM};     /* a knob a page leaves free (NONE) */
-/* the battery, as text in GLO's header (B99 / B60 / B30, three bars in letters, three characters each): the FM-1
- * pushes the ADC here */
+/* the battery, an icon in GLO's header (the fork; was B99 / B60 / B30): the FM-1 pushes the ADC here */
 static int ui_batt_raw;                            /* the battery ADC (ch3, 0..1023), slow IIR; 0 = not read (the web) */
 void m2k_battery(int raw) { ui_batt_raw = raw; }
-static const char *batt_tag(void)                  /* 0: nothing to show (the web, not read yet) */
+static int batt_pct(void)                          /* -1: nothing to show (the web, not read yet) */
 {
-    if (ui_batt_raw <= 0) return 0;
-    int p = (ui_batt_raw - 520) * 100 / (595 - 520);   /* ~520 empty .. ~595 full on the ch3 divider (Felucca's range) */
-    return p > 66 ? "B99" : p > 33 ? "B60" : "B30";
+    if (ui_batt_raw <= 0) return -1;
+    const int p = (ui_batt_raw - 520) * 100 / (595 - 520);   /* ~520 empty .. ~595 full on the ch3 divider (Felucca's range) */
+    return CLAMP(p, 0, 100);
 }
 
 static const pi_t *pinfo(int t, int id)
 {
     if (id == 0xFF) return &PI_NONE;
     if (id >= 0xC0) { int s = id & 0x3F; return &PI_SET[s == 16 ? 1 : s == 17 ? 2 : s >= 18 && s <= 23 ? 7 + s - 18 : s >= S_MCH && s <= S_NOTO ? 3 + s - S_MCH
-                                            : s == S_NTIN ? 13 : s == S_THRU ? 14 : s == S_MUTQ ? 15 : s == S_MOTN ? 16 : s == 24 ? 17 : s == S_REST ? 18 : 0]; }
+                                            : s == S_NTIN ? 13 : s == S_THRU ? 14 : s == S_MUTQ ? 15 : s == S_MOTN ? 16 : s == 24 ? 17 : s == S_REST ? 18
+                                            : s == S_CPUM ? 19 : s == 25 ? 20 : 0]; }
     if (id >= 0x80) return &PI_GLOB[id & 0x7F];
     if (id < 8) return &MI[PAT(cur_pat)->machine[t]].syn[id];
     if (id < P_LFO) return &PI_COMMON[id - 8];
@@ -586,19 +588,21 @@ static void fmt(const pi_t *pi, int t, int v, char *out, const char **unit)
 /* -------------------------------------------------------------------------------------------- the pages */
 
 enum { PG_HOME, PG_SYN, PG_AMP, PG_FILT, PG_FX, PG_LFO, PG_ARP, PG_GLO, PG_COUNT };
-enum { GS_TIME, GS_BUS, GS_GLUE, GS_SET, GS_MIDI, GS_IN, GS_PLAY, GS_HELP, GS_COUNT };   /* (the fork: GLUE after BUS) */   /* GLO's (1.5: GLITCH and VERB one page, BUS) */
-static const uint8_t NSUB[PG_COUNT] = {2, 3, 3, 3, 4, 6, 3, GS_COUNT};   /* HOME: the pattern's, the track's sequencing; SYN:
+enum { GS_TIME, GS_BUS, GS_SET, GS_MIDI, GS_IN, GS_PLAY, GS_HELP, GS_COUNT };   /* (the fork: GLUE on FX since 1.13-7n) */   /* GLO's (1.5: GLITCH and VERB one page, BUS) */
+static const uint8_t NSUB[PG_COUNT] = {2, 3, 3, 3, 5, 6, 3, GS_COUNT};   /* HOME: the pattern's, the track's sequencing; SYN:
                                                                              * its two, then SND (BANK before it); AMP and
                                                                              * FILT three (AMP_K, FILT_K); ARP, GRIDS */
 static int nsub(int page);                     /* SYN has a third page, the bank, where the machine plays waves */
 #define SETTING(i) (0xC0 | (i))
 #define GL(g) (0x80 | (g))
 #define NONE 0xFF
+#define GLUE_ON SETTING(25)             /* the fork: FX > GLUE's switch, GSIZ's being 0 or not (no byte its own) */
 #define HELP_N 11                       /* GLO > HELP's pages */
 static int view_trk(void);                     /* the track in view (LANE is its own) */
 /* the bus's four, GLO > BUS's and PERFORM's knobs: the reverb, the crunch, the drive (the owner's "the important") */
 static const uint8_t BUS_K[4] = {GL(G_VERB), GL(G_DAMP), GL(G_ADPC), GL(G_DRIV)};
-static const uint8_t GLUE_K[4] = {GL(G_GSIZ), GL(G_GLCH), GL(G_TAPE), NONE};   /* the fork: GLUE MIX POS */
+/* the fork: FX > GLUE, ON AMT MIX POS (AMT: GSIZ on, the amount it comes back with in HISS off) */
+#define GLUE_AMT(p) ((p)->glob[G_GSIZ] ? GL(G_GSIZ) : GL(G_HISS))
 
 /* AMP's and FILT's pages (the owner's, format 22: regular ADSRs): AMP 1 the envelope, AMP 2 the chain, AMP 3 HOLD and
  * three free; FILT 1 the band, FILT 2 its envelope, FILT 3 how far it takes the band, two free */
@@ -614,16 +618,19 @@ static int knob_param(int page, int sub, int k)
                         : k == 0 ? P_WBNK : NONE;
     case PG_AMP: return AMP_K[sub % 3][k & 3];
     case PG_FILT: return FILT_K[sub % 3][k & 3];
-    case PG_FX: return sub < 3 ? P_EQF + sub * 4 + k : P_MODT + k;
+    case PG_FX: return sub < 3 ? P_EQF + sub * 4 + k : sub == 3 ? P_MODT + k
+                       : k == 0 ? GLUE_ON : k == 1 ? GLUE_AMT(PAT(cur_pat)) : k == 2 ? GL(G_GLCH) : GL(G_TAPE);
     case PG_LFO: {                                  /* the three LFOs' pages, then the three's rest: what makes it move comes first */
         static const uint8_t m[2][4] = {{L_DEST, L_WAVE, L_SPD, L_DPTH}, {L_TRCK, L_TRIG, L_MULT, L_PHAS}};
         return P_LFO + (sub % 3) * 8 + m[sub >= 3][k]; }
     case PG_ARP:                    /* (on POLY: KNOB 2 its voices, RNG none) */
         if (sub == 0 && pv.nv[view_trk()] > 1 && (k == 1 || k == 2)) return k == 1 ? GL(G_POLY1 + view_trk()) : NONE;
         return sub == 0 ? P_AMOD + k : sub == 1 ? GL(G_GRX + k) : k < 3 ? GL(G_GRBD + k) : GL(G_LANE1 + view_trk());
-    case PG_GLO: return sub == GS_HELP ? (k == 0 ? SETTING(24) : NONE) : sub == GS_PLAY ? (k == 0 ? SETTING(S_MUTQ) : k == 1 ? SETTING(S_REST) : k == 2 && M2K_PROJECTS > 1 ? SETTING(S_MOTN) : NONE)
+    case PG_GLO: return sub == GS_HELP ? (k == 0 ? SETTING(24) : NONE) : sub == GS_PLAY ? (k == 0 ? SETTING(S_MUTQ) : k == 1 ? SETTING(S_REST)
+                                                                                                : k == 2 ? (M2K_PROJECTS > 1 ? SETTING(S_MOTN) : SETTING(S_CPUM))
+                                                                                                : k == 3 && M2K_PROJECTS > 1 ? SETTING(S_CPUM) : NONE)
                         : sub == GS_IN ? (k == 0 ? SETTING(S_NTIN) : k == 1 ? SETTING(S_THRU) : NONE)
-                        : sub == GS_TIME ? GL(G_TMPO + k) : sub == GS_BUS ? BUS_K[k] : sub == GS_GLUE ? GLUE_K[k] : sub == GS_MIDI ? SETTING(S_MCH + k)
+                        : sub == GS_TIME ? GL(G_TMPO + k) : sub == GS_BUS ? BUS_K[k] : sub == GS_MIDI ? SETTING(S_MCH + k)
                         : k == 0 ? SETTING(S_SCREEN) : M2K_PROJECTS < 2 ? (k == 1 ? SETTING(22) : k == 2 ? SETTING(23) : SETTING(S_MOTN))
                         : k == 1 ? SETTING(16) : k == 2 ? SETTING(17) : k == 3 ? SETTING(22) : NONE;   /* SET: PROJ, LOAD with projects */
     default: return NONE;
@@ -634,9 +641,9 @@ static void page_label(int page, int sub, char *o)
 {
     static const char *const N[PG_COUNT] = {"HOME", "SYN", "AMP", "FILT", "FX", "LFO", "ARP", "GLO"};
     switch (page) {
-    case PG_FX: s_cpy(o, sub == 0 ? "FX" : sub == 1 ? "DELAY" : sub == 2 ? "DSTR" : "MOD"); break;
+    case PG_FX: s_cpy(o, sub == 0 ? "FX" : sub == 1 ? "DELAY" : sub == 2 ? "DSTR" : sub == 3 ? "MOD" : "GLUE"); break;
     case PG_LFO: { char *e = s_cpy(o, "LFO"); e = s_int(e, sub % 3 + 1); if (sub >= 3) s_cpy(e, "+"); break; }
-    case PG_GLO: { static const char *const GN[GS_COUNT] = {"TIME", "BUS", "GLUE", "SET", "MIDI", "IN", "PLAY", "HELP"};
+    case PG_GLO: { static const char *const GN[GS_COUNT] = {"TIME", "BUS", "SET", "MIDI", "IN", "PLAY", "HELP"};
                    s_cpy(o, GN[sub < GS_COUNT ? sub : 0]); break; }
     case PG_ARP: s_cpy(o, sub == 0 ? "ARP" : sub == 1 ? "GRIDS" : "LANES"); break;
     case PG_SYN: s_cpy(o, sub >= 2 && sub == nsub(PG_SYN) - 1 ? "SND" : sub == 2 ? "BANK" : "SYN"); break;
@@ -1379,6 +1386,7 @@ static int knob_value(int code)
     if (code == SETTING(19) || code == SETTING(20) || code == SETTING(22) || code == SETTING(23)) return 0;
     if (code == SETTING(21)) return enc(ui.snd_cat, CAT_COUNT);
     if (code == SETTING(24)) return ui.help + 1;
+    if (code == GLUE_ON) return PAT(cur_pat)->glob[G_GSIZ] ? 127 : 0;
     if (code >= 0xC0) return store_.set[code & 0x3F];
     if (code >= 0x80) return p->glob[code & 0x7F];
     if (ui.grid && ui.nheld) {
@@ -1462,8 +1470,10 @@ static int stop_to_save(void)
 /* the fork: CTRL ALL (the owner's, as Elektron's): OCT+ held in GRID, a knob turned moves its parameter on every track
  * by the same clicks, each from its own value, stopping at its own ends. HOME's LEVL and PTCH, SYN (each machine's own
  * knob in that place; one without it left alone), AMP, FILT, FX, the LFOs; not ARP, not the pattern's. Recording, a
- * lock on each track's own step. A POLY voice has no sound of its own: passed over. One undo a hold */
-static int ctl_code(int code) { return code < P_COUNT && (code < P_AMOD || code > P_GATE); }
+ * lock on each track's own step. A POLY voice has no sound of its own: passed over. One undo a hold. HOME 2's PROB too
+ * (1.13-8n, the owner's): each track's chance, a byte of the pattern's, so never a lock -- recording, it moves at once */
+#define CTL_PROB(c) ((c) >= GL(G_TPRB1) && (c) < GL(G_TPRB1 + M2K_TRACKS))
+static int ctl_code(int code) { return (code < P_COUNT && (code < P_AMOD || code > P_GATE)) || CTL_PROB(code); }
 static int ctl_layer(void) { return ui.octu && ui.btn[B_OCTU] && ui.grid && !ui.nheld && !ui.octd && !mom_layer() && !seq_layer() && !perf_own() && !cat.open; }
 static void ctl_mark(void);
 static void ctrl_all(int k, int code, int d)
@@ -1472,6 +1482,14 @@ static void ctrl_all(int k, int code, int d)
     const int rec = sq.rec && sq.playing, fast = knob_speed(k, d, 127);
     int full = 0;
     ctl_mark();
+    if (CTL_PROB(code)) {                              /* (each track's own byte; 16 steps, a click a step) */
+        toast("CTRL ALL", "CHANCE");
+        for (int t = 0; t < M2K_TRACKS; t++)
+            if (pv.lead[t] == t) p->glob[G_TPRB1 + t] = (uint8_t)CLAMP(p->glob[G_TPRB1 + t] + d, 0, kind_max(K_PROB));
+        ui.focus = (uint8_t)k;
+        ui.focus_t = ui.now | 1u;
+        return;
+    }
     toast("CTRL ALL", pinfo(ui.trk, code)->s4[0] == '-' ? 0 : pinfo(ui.trk, code)->name);
     for (int t = 0; t < M2K_TRACKS; t++) {
         const pi_t *pi = pinfo(t, code);
@@ -1523,7 +1541,8 @@ static void edit(int k, int d)
             toast(pi0->s4, "BACK TO ITS START");
         } else {
             undo_mark(N_PAT, 21);
-            if (code >= 0x80) { pat_init(&pat_tmp, "X"); q->glob[code & 0x7F] = pat_tmp.glob[code & 0x7F]; }
+            if (code == GL(G_GSIZ) || code == GL(G_HISS)) q->glob[code & 0x7F] = 64;   /* (the fork: AMT, the switch kept) */
+            else if (code >= 0x80) { pat_init(&pat_tmp, "X"); q->glob[code & 0x7F] = pat_tmp.glob[code & 0x7F]; }
             else { kit_init(&pat_tmp, ui.trk, q->machine[ui.trk]); q->kit[ui.trk][code] = pat_tmp.kit[ui.trk][code]; trk[ui.trk].eff[code] = q->kit[ui.trk][code]; }
             toast(pi0->s4, "BACK TO ITS START");
         }
@@ -1553,6 +1572,15 @@ static void edit(int k, int d)
         poly_sync();
     } else if (code == SETTING(24)) {
         ui.help = (uint8_t)CLAMP(ui.help + (d > 0 ? 1 : -1), 0, HELP_N - 1);
+    } else if (code == GLUE_ON) {                                 /* the fork: GLUE on (the amount it had), or off (kept) */
+        const int on = nv >= 64;
+        if (on && !p->glob[G_GSIZ]) {
+            p->glob[G_GSIZ] = p->glob[G_HISS] ? p->glob[G_HISS] : 64;
+            if (!p->glob[G_GLCH]) p->glob[G_GLCH] = 127;          /* (MIX all, as it never was turned) */
+        } else if (!on && p->glob[G_GSIZ]) {
+            p->glob[G_HISS] = p->glob[G_GSIZ];
+            p->glob[G_GSIZ] = 0;
+        }
     } else if (code == SETTING(16)) {
         ui.proj_sel = (uint8_t)((nv * M2K_PROJECTS) >> 7);
         ui.load_t = 0;
@@ -1603,7 +1631,7 @@ static void edit(int k, int d)
     } else if (code >= 0xC0) {
         m2k_setting(code & 0x3F, nv);             /* (kept with the store: saved once it stands) */
     } else if (code >= 0x80) {
-        if (code == GL(G_GSIZ) && !v && nv && !p->glob[G_GLCH]) p->glob[G_GLCH] = 127;   /* (the fork: GLUE on, MIX all) */
+        if (code == GL(G_GSIZ) && nv < 1) nv = 1;                 /* (the fork: AMT on, never off: the switch's) */
         p->glob[code & 0x7F] = (uint8_t)nv;
     } else if (ui.grid && ui.nheld) {
         for (int i = 0; i < ui.nheld; i++) lock_set(ui.trk, ui.held[i], code, nv);
@@ -3362,10 +3390,20 @@ static void header(void)
     char t[8];
     s_int(t, (int)seq_bpm());
     xr -= text_r(&F_S, xr + 1, y, t, 0, 0) + 6;
-    if (ui.page == PG_GLO) {                            /* the battery as text by the tempo (B99 / B60 / B30,
-                                                         * three bars in letters), on GLO's header alone */
-        const char *bt = batt_tag();
-        if (bt) xr -= text_r(&F_S, xr + 1, y, bt, 0, 0) + 6;
+    if (ui.page == PG_GLO) {                            /* the fork: the battery by the tempo, an icon on GLO's header
+                                                         * alone: its body 11 x 8 and its tip, filled as it is charged
+                                                         * (9 columns, all of them from 85 %: what was B99 shows full);
+                                                         * under a tenth the body blinks */
+        const int bp = batt_pct();
+        if (bp >= 0) {
+            const int x0 = xr - 12, f = bp >= 85 ? 9 : (bp * 9 + 42) / 85;
+            if (bp >= 10 || ((ui.now >> 9) & 1)) {
+                frame(x0, y + 1, 11, 8, 0);
+                rect(x0 + 11, y + 3, 2, 4, 0);
+                if (f > 0) rect(x0 + 1, y + 2, f, 6, 0);
+            }
+            xr -= 13 + 6;
+        }
     }
     if (sq.rec) { blit((ui.now >> 8) & 1 ? REC_ON : REC_OFF, 8, 8, xr - 7, y + 1, 4); xr -= 8 + 6; }   /* (paper) */
     char a[8];
@@ -4443,6 +4481,21 @@ static void filt_picture(int busy, const uint8_t *k, int fk)
  * destruction in bars about its middle; MOD the sweep at its rate, as deep as DPTH, its mix a bar at the foot */
 static void fx_picture(int busy, const uint8_t *k, int fk)
 {
+    if (ui.sub == 4) {                      /* the fork: GLUE's reduction now, in dB, a bar under it */
+        if (!PAT(cur_pat)->glob[G_GSIZ]) tx_bc(&F_S, 120, 124, "OFF", 1);
+        else {
+            const int db = (glue.gr * 602 + 12800) / 25600;     /* log2 Q8 -> dB */
+            char o[12] = {'-', 0};
+            s_int(o + 1, db);
+            tx_bc(&F_L, 120, 116, o, 1);
+            tx_bc(&F_S, 120, 136, "DB NOW", 1);
+            frame(SX0 + 8, 150, STW - 16, 10, 1);
+            int w = (STW - 20) * (db > 24 ? 24 : db) / 24;
+            if (w > 0) rect(SX0 + 10, 152, w, 6, 1);
+        }
+        (void)busy; (void)fk;
+        return;
+    }
     if (ui.sub == 1) {
         int dt = k[P_DTIM] ? k[P_DTIM] : 1, fbk = k[P_DFB], lvl = 256;   /* (feedback: 64 is unity) */
         uint32_t ms_step = 15000u / seq_bpm(), since = ui.now - ui.flash_t[ui.trk];   /* (a sixteenth in ms) */
@@ -4796,19 +4849,6 @@ static void glo_picture(int busy)
                 if (d > (r - 2) * (r - 2) || i >= 0) px(cx + i, cy + j, 1);
                 else if (T_BAYER[(cy + j) & 7][(cx + i) & 7] < 8) px(cx + i, cy + j, 1);
             }
-    } else if (ui.sub == GS_GLUE) {         /* the fork: GLUE's reduction now, in dB, a bar under it */
-        const int amt = p->glob[G_GSIZ] & 127;
-        if (!amt) tx_bc(&F_S, 120, 124, "OFF", 1);
-        else {
-            const int db = (glue.gr * 602 + 12800) / 25600;     /* log2 Q8 -> dB */
-            char o[12] = {'-', 0};
-            s_int(o + 1, db);
-            tx_bc(&F_L, 120, 116, o, 1);
-            tx_bc(&F_S, 120, 136, "DB NOW", 1);
-            frame(SX0 + 8, 150, STW - 16, 10, 1);
-            int w = (STW - 20) * (db > 24 ? 24 : db) / 24;
-            if (w > 0) rect(SX0 + 10, 152, w, 6, 1);
-        }
     } else if (ui.sub == GS_BUS) {
         int v = p->glob[G_VERB], ad = p->glob[G_ADPC];
         const int top = 72, ty = 176, dh = ty - top;
@@ -5575,7 +5615,7 @@ const uint8_t *m2k_frame(uint32_t ms)
             else s_cpy(s_trk(s_cpy(e, "DROPPED, "), d), " HEAVIEST");
             cpu.full_t = ms | 1u;
             cpu.said = cpu.shed ? cpu.what : 0;
-            toast("CPU FULL", o);
+            if (set_on(S_CPUM)) toast("CPU FULL", o);   /* (the fork: a debugging aid, off unless GLO > PLAY's CPU is on) */
         }
         cpu.full = cpu.shed = 0;
     }
@@ -5710,7 +5750,7 @@ const uint8_t *m2k_leds(void)
                 else if (sq.playing && sq.queued == n) v = blink ? 255 : 0;
                 else if (ui.pick[n >> 3] >> (n & 7) & 1) v = 200;
                 else v = pat_has_trigs(n) ? LED_DIM2 : 0;   /* (the fork: dim, one with a trig in it) */
-            } else if (b >= 0 && b < M2K_BANKS) v = b == ui.pbank ? 255 : b == cur_pat / 16 ? 90 : 16;
+            } else if (b >= 0 && b < M2K_BANKS) v = b == ui.pbank ? 255 : b == cur_pat / 16 ? 90 : LED_DIM2;   /* (the fork: the others dim) */
         }
         L[k] = (uint8_t)v;
     }

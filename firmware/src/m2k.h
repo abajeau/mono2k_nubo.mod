@@ -166,7 +166,9 @@ _Static_assert(M2K_TRACKS <= 8, "a byte a mask of the tracks");
  * glitch on an action), from 64 GLITCH (the transitions, the glitches and the values' slip). S_REST (GLO > PLAY, the
  * FM-1's CPU guard): which track rests when one must, (v * 8) >> 7: AUTO (the default, an old store's 0), T1..T6
  * that one first, NONE never */
-enum { S_SCREEN, S_MCH, S_SYNI, S_SYNO, S_NOTO, S_NTIN, S_THRU, S_MUTQ, S_MOTN, S_REST, S_COUNT = 16 };
+enum { S_SCREEN, S_MCH, S_SYNI, S_SYNO, S_NOTO, S_NTIN, S_THRU, S_MUTQ, S_MOTN, S_REST,
+       S_CPUM,                                /* the fork: CPU FULL said on the screen (GLO > PLAY's CPU; 0, off, by default) */
+       S_COUNT = 16 };
 /* where a message came in (m2k_midi_from): the FM-1's USB or its TRS jack */
 enum { M2K_USB, M2K_TRS };
 

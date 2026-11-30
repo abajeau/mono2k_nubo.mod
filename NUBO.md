@@ -6,8 +6,9 @@ MONO2K as its author made it.
 
 ## Battery indicator
 
-- **MONO2K shows no battery charge on the FM-1; NUBO.MOD does.** Open GLO: the header shows `B99`, `B60` or `B30` by
-  the tempo, from the battery's voltage (the ADC's battery channel), smoothed so it does not jump.
+- **MONO2K shows no battery charge on the FM-1; NUBO.MOD does.** Open GLO: by the tempo in the header, a battery
+  icon fills as it is charged (full from about 85 %), read from the battery's voltage and smoothed so it does not
+  jump. Below 10 % it blinks.
 
 ## Amp envelope
 
@@ -21,18 +22,19 @@ MONO2K as its author made it.
 
 ## Lofi bus compressor (GLUE)
 
-- **A gritty compressor on the whole mix: GLO > GLUE.** Built to pump and grind, not to polish: it grabs the peaks
-  in about a millisecond and lets go over a tenth of a second, so the mix breathes with the beat. It is the page
-  after BUS; GLO has 8 pages now, so PLAY is one tap further.
-  - **KNOB 1 GLUE:** how hard it squashes. 0 is off; turned up, it digs into more of the mix and harder (down to
-    −24 dB, 2:1 up to 8:1) and makes the level up on its own, so the mix stays about as loud as before.
-  - **KNOB 2 MIX:** the squashed sound against the dry, for parallel compression. The first time GLUE is turned up
-    from 0, MIX jumps to 100 % so you hear it at once.
-  - **KNOB 3 POS:** `POST` squashes after the reverb, so the tail pumps and smears with the beat; `PRE` squashes the
+- **A gritty compressor on the whole mix: FX > GLUE** (FX's fifth page; it is the whole mix's, whichever track is
+  in view). Built to pump and grind, not to polish: it grabs the peaks in about a millisecond and lets go over a
+  tenth of a second, so the mix breathes with the beat.
+  - **KNOB 1 ON:** the switch. Off, it keeps its amount; on, it comes back as it was (the first time at half way,
+    with MIX at 100 % so you hear it at once).
+  - **KNOB 2 AMT:** how hard it squashes: it digs into more of the mix and harder (down to −24 dB, 2:1 up to 8:1)
+    and makes the level up on its own, so the mix stays about as loud as before. OCT− on it: back to half way.
+  - **KNOB 3 MIX:** the squashed sound against the dry, for parallel compression.
+  - **KNOB 4 POS:** `POST` squashes after the reverb, so the tail pumps and smears with the beat; `PRE` squashes the
     dry mix alone and the reverb rings over it clean.
-- **The screen** shows how many dB it is squashing right now, with a bar; `OFF` when GLUE is at 0.
-- **Saved with the pattern**, off by default. Older saves load unchanged: GLUE uses three of the pattern's bytes
-  MONO2K no longer used.
+- **The screen** shows how many dB it is squashing right now, with a bar; `OFF` when it is switched off.
+- **Saved with the pattern**, off by default. Older saves load unchanged, a pattern saved with GLUE in 1.13-6n too:
+  it comes on, as loud as it was.
 
 ## Saving
 
@@ -49,6 +51,8 @@ MONO2K as its author made it.
 - **Patterns at a glance.** In MONO2K a pattern's key lit on HOME only if it had a name, and there is no way to name
   one on the device or in the web editor, so your own patterns never lit. NUBO.MOD drops the names: hold HOME and
   the patterns with steps in them are lit dim (in every bank), the open one fully.
+- **The bank keys, held HOME:** the bank in view and the open pattern's bank lit fully, the others dim, so every
+  bank there is shows.
 - **A sound saved to the library** is named after its pattern slot and track, e.g. `B03T2`. (The names stay in the
   save file, so older saves load.)
 
@@ -75,9 +79,10 @@ MONO2K as its author made it.
 - **GRID, hold OCT+ and turn KNOB 1–4.**
 - The parameter moves on every track by the same clicks, each from its own value, each stopping at its own ends.
   The screen reads `CTRL ALL` and the parameter's name.
-- **Where:** HOME (LEVL, PTCH), SYN (each machine's own knob in that place; a machine without one is left alone),
-  AMP, FILT, FX, LFO. Not ARP, BPM, SWNG or the pattern's other settings: there the knob is the track's own.
-- **REC + PLAY:** a lock on each track's current step.
+- **Where:** HOME (LEVL, PTCH; on HOME 2 PROB, each track's chance), SYN (each machine's own knob in that place; a
+  machine without one is left alone), AMP, FILT, FX, LFO. Not ARP, BPM, SWNG or the pattern's other settings
+  (LEN, SPD, LANE): there the knob is the track's own.
+- **REC + PLAY:** a lock on each track's current step; PROB has no locks, so it changes at once.
 - **POLY:** the chord's voices are passed over; they follow their lead.
 - **Undo:** one GLO + OCT− undoes one hold.
 - **OCT+ in GRID** turns the page on its release, when no knob was turned.
@@ -101,6 +106,13 @@ MONO2K as its author made it.
   - The second press: silence, `ALL CUT`.
 - **SEQ held:** `9 CL.LOCKS` and `10 PANIC` on the screen, white 1–10 lit.
 
+## CPU guard
+
+- **Quiet by default.** MONO2K's guard eases the FM-1 when it runs short (it fades a tail, cuts a voice, rests a
+  track) and says so on the screen: `CPU FULL` with what it did. NUBO.MOD keeps the guard as it is but not its
+  messages, which covered the screen mid-set.
+- **GLO > PLAY, KNOB 3 CPU:** `ON` brings the messages back, to see what a heavy pattern costs.
+
 ## Screen and keys
 
 - **Splash:** no animation, the finished frame at once for 2.1 s, dark in both themes; NUBO.MOD in a pixel face
@@ -112,10 +124,10 @@ MONO2K as its author made it.
 ## Build and flash
 
 ```sh
-python tools/fm1/build.py --release 1.13-6n
+python tools/fm1/build.py --release 1.13-8n
 ```
 
-The package is `build/fm1/mono2k-1.13-6n.fwsc` (MONO2K's build, its toolchain as the main README says). The
+The package is `build/fm1/mono2k-1.13-8n.fwsc` (MONO2K's build, its toolchain as the main README says). The
 `--release X.Y-Nn` suffix shows on the splash and the update screen. Flash it with [M-Flasher](https://github.com/jvitkauskas/m-flasher), which also backs up the whole flash first.
 `web/firmware/mono2k.fwsc` in this repository
 is MONO2K's own package, not NUBO.MOD.

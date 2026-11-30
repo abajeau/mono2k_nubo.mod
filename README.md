@@ -6,10 +6,10 @@ panic, a lofi bus compressor and more. Built for my own use, shared as is.
 
 **What it changes** (each in full, with how to use it: [NUBO.md](NUBO.md)):
 
-- **A battery indicator.** MONO2K shows no battery charge on the FM-1; NUBO.MOD does: `B99` / `B60` / `B30` in the
-  header of the GLO page, read from the battery's voltage and smoothed, so you know before it dies mid-set.
+- **A battery indicator.** MONO2K shows no battery charge on the FM-1; NUBO.MOD does: a battery icon in the header
+  of the GLO page fills as it is charged and blinks when it is nearly empty, so you know before it dies mid-set.
 - **Control All.** In GRID, hold OCT+ and turn a knob: the parameter moves on all six tracks at once, each from its
-  own value. Works on the synth, amp, filter, FX and LFO pages and on track level and pitch; under REC it is
+  own value. Works on the synth, amp, filter, FX and LFO pages and on track level, pitch and chance; under REC it is
   recorded as locks on every track.
 - **Trigless p-locks, recorded live.** Turn a knob while recording on a step without a note: it becomes a lock, and
   the note still ringing takes it without being retriggered. Filter sweeps and other automation record the way you
@@ -17,10 +17,11 @@ panic, a lofi bus compressor and more. Built for my own use, shared as is.
   sections it locks blink.
 - **Drones.** Turn the amp's RELEASE all the way down (`OFF`) and a note never fades out after its end. To end it:
   the panic, or turn RELEASE back up.
-- **A lofi, gritty bus compressor.** GLO > GLUE squashes the whole mix: one knob from off to slammed, a dry/wet
-  knob, and a switch to crush the reverb's tail with the beat or leave it ringing over the squash. Fast and
-  unpolished on purpose: the tracks pump and grind together into one dense texture, the level stays about where
-  it was, and the screen shows how hard it is squashing. Saved with the pattern; off until you turn it.
+- **A lofi, gritty bus compressor.** FX > GLUE squashes the whole mix: an on/off switch, one knob from light to
+  slammed, a dry/wet knob, and a switch to crush the reverb's tail with the beat or leave it ringing over the squash.
+  Fast and unpolished on purpose: the tracks pump and grind together into one dense texture, the level stays about
+  where it was, and the screen shows how hard it is squashing. Switched off, it keeps its amount for when you turn
+  it back on. Saved with the pattern; off until you switch it on.
 - **Two-stage panic.** SEQ + white 10: the first press stops every sound source and lets the reverb's tail ring
   out, the second press silences everything.
 - **Clear a track's locks** in one go: SEQ + white 9.
@@ -32,14 +33,17 @@ panic, a lofi bus compressor and more. Built for my own use, shared as is.
   do now.
 - **Patterns at a glance.** Pattern names were the only thing that lit a pattern on HOME, yet there is no way to name
   one on the device or in the web editor. Names are gone: on HOME, patterns with steps in them are lit dim and the
-  open one fully.
+  open one fully, and every bank key is lit, so you see at once which banks there are to go to.
 - **Dimmed key lights.** The FM-1's key LEDs could only be on or off; the LED driver now dims them too (10 % and
   20 %), so the keys can show more than one state: a step with locks only, the page keys, filled patterns.
+- **A quiet CPU guard.** When the FM-1 runs out of power, MONO2K says what it cut (`CPU FULL`, a tail or a voice
+  cut) over the screen, mid-set. NUBO.MOD keeps the guard but not the messages; GLO > PLAY's CPU switch brings them
+  back.
 - **Smaller fixes.** A held SAVE reads `ALL DATA SAVED` (it said "project 1", but the FM-1 keeps banks and
   patterns, no projects) and `PATTERNS FULL` when out of room; a new splash, readable at once and dark in both
   themes.
 
-**Install:** flash [`releases/nubo.mod-1.13-6n.fwsc`](releases/) with
+**Install:** flash [`releases/nubo.mod-1.13-8n.fwsc`](releases/) with
 [M-Flasher](https://github.com/jvitkauskas/m-flasher), which also backs up the whole flash first; or build it yourself
 ([NUBO.md](NUBO.md), "Build and flash").
 

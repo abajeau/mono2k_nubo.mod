@@ -1292,7 +1292,7 @@ static __attribute__((noinline)) void bus_colour(int16_t *out)
     bus.c_run = (uint8_t)run;
 }
 
-/* the fork: GLUE (GLO > GLUE), a compressor on the bus (the owner's, after mono8t's master: the mix pumping into one
+/* the fork: GLUE (FX > GLUE), a compressor on the bus (the owner's, after mono8t's master: the mix pumping into one
  * dense texture). Its controls are three of the pattern's bytes MONO2K left unheard in 1.5: GLUE G_GSIZ (0 off: none
  * of it runs), MIX G_GLCH (its share, wet), POS G_TAPE (below 64 after the reverb, the tail pumping too; from 64
  * before it, the dry mix alone). Feed-forward on the block's stereo peak, followed in log2 (DYNMX's way): an attack
